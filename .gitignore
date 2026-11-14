@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+# Keep the dataset local and share only its code and documentation.
+/dataset/*
+!/dataset/*.py
+!/dataset/README.md
