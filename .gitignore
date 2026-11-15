@@ -4,3 +4,4 @@ __pycache__/
 /dataset/*
 !/dataset/*.py
 !/dataset/README.md
+/runs/
