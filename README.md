@@ -1,18 +1,31 @@
 # Mediterranean Tracker
 
-This coursework project adapts an ImageNet-pretrained MobileNetV2 to recognize Mediterranean dishes. PyTorch is the main implementation. The current PyTorch checkpoint covers 27 dishes, including tabbouleh. The earlier 26-dish runs provide a matched TensorFlow and PyTorch coursework comparison.
+This coursework project adapts an ImageNet-pretrained MobileNetV2 to recognize Mediterranean dishes. PyTorch is the main implementation. The regional PyTorch checkpoint covers 40 dishes, including tabbouleh. The earlier 26-dish runs provide a matched TensorFlow and PyTorch coursework comparison.
 
 The photo manifest, calorie references, and images are local. See the [dataset guide](dataset/README.md) for the required files and their sources.
 
-## Predict with the current PyTorch model
+## Work together on GitHub
 
-From PowerShell in the project folder, run the saved 27-dish model on a JPG.
+Use your own GitHub account and configure Git with an email associated with that account. Create a branch for each task, then open a pull request into `main` so your teammate can review the change.
 
 ```powershell
-& ./.venv/pytorch/Scripts/python.exe train_pytorch.py --output-dir runs/expanded-27/pytorch --predict 'C:/path/to/food.jpg'
+git switch main
+git pull --ff-only
+git switch -c feature/describe-your-change
+py -3.12 -m unittest -v test_recognition_benchmark
 ```
 
-See [Run PyTorch with tabbouleh](#run-pytorch-with-tabbouleh) to rebuild this checkpoint.
+Include the checks you ran in the pull request. On a fresh clone, the tests that need local manifests skip until the data is available. Keep photos, manifests, checkpoints, and run outputs in the local ignored folders.
+
+## Predict with the current PyTorch model
+
+From PowerShell in the project folder, run the saved 40-dish model on a JPG.
+
+```powershell
+& ./.venv/pytorch/Scripts/python.exe train_pytorch.py --output-dir runs/regional-40/pytorch --predict 'C:/path/to/food.jpg'
+```
+
+See [Train the regional PyTorch model](#train-the-regional-pytorch-model) to rebuild this checkpoint.
 
 ## Run on Windows
 
@@ -90,6 +103,17 @@ The 27-dish PyTorch run adds reviewed Wikimedia Commons photos to a copy of the 
 & ./.venv/pytorch/Scripts/python.exe dataset/expand_benchmark.py --original dataset/photos_expanded.tsv --reviewed dataset/review/tabbouleh/approved.tsv --output dataset/photos_with_tabbouleh.tsv
 & ./.venv/pytorch/Scripts/python.exe train_pytorch.py --manifest dataset/photos_with_tabbouleh.tsv --output-dir runs/expanded-27/pytorch --epochs 8 --seed 42
 ```
+
+## Train the regional PyTorch model
+
+The regional manifest starts from the 27-dish manifest and adds reviewed Wikimedia Commons photos. Earlier photos keep their split assignments. The reviewed photo list, cached records, images, and reports are local.
+
+```powershell
+& ./.venv/pytorch/Scripts/python.exe dataset/expand_benchmark.py --original dataset/photos_with_tabbouleh.tsv --reviewed dataset/review/regional/approved.tsv --output dataset/photos_regional.tsv
+& ./.venv/pytorch/Scripts/python.exe train_pytorch.py --manifest dataset/photos_regional.tsv --output-dir runs/regional-40/pytorch --epochs 8 --seed 42
+```
+
+The results are in `runs/regional-40/report.md`.
 
 ## How the benchmark works
 
