@@ -27,6 +27,16 @@ From PowerShell in the project folder, run the saved 40-dish model on a JPG.
 
 See [Train the regional PyTorch model](#train-the-regional-pytorch-model) to rebuild this checkpoint.
 
+## Try the meal tracker
+
+Use a meal photo with the local 40-dish checkpoint and `dataset/nutrition.tsv`.
+
+```powershell
+& ./.venv/pytorch/Scripts/python.exe track_meal.py 'C:/path/to/food.jpg'
+```
+
+Choose the dish from the three guesses, then pick the nutrition reference that best matches your meal. Enter the portion in grams or in the serving units listed by the source. The tracker prints the estimate and links to the reference.
+
 ## Run on Windows
 
 Open PowerShell in the project root. Use Python 3.12 and separate virtual environments for the two CPU installations.

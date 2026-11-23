@@ -8,6 +8,7 @@ import unittest
 
 from compare_phone_photos import evaluate, find_photos
 from recognition_data import ROOT, load_dataset, score
+from track_meal import portion_rate
 
 
 DATASET = Path(__file__).resolve().parent / "dataset"
@@ -19,6 +20,15 @@ def read_manifest(name):
 
 
 class TestRecognitionBenchmark(unittest.TestCase):
+    def test_meal_tracker_uses_the_portion_units_from_the_reference(self):
+        per_100g = {"kcal_per_100g": "53", "kcal_per_serving": "", "serving_g": ""}
+        weighed = {"kcal_per_100g": "", "kcal_per_serving": "240", "serving_g": "120"}
+        menu_item = {"kcal_per_100g": "", "kcal_per_serving": "822", "serving_g": ""}
+
+        self.assertEqual(portion_rate(per_100g), (0.53, "grams"))
+        self.assertEqual(portion_rate(weighed), (2.0, "grams"))
+        self.assertEqual(portion_rate(menu_item), (822.0, "servings"))
+
     def test_mean_per_dish_accuracy_weights_dishes_equally(self):
         report = score(["a", "b", "unused"], [0, 1, 1, 1], [0, 0, 0, 1])
         self.assertEqual(report["accuracy"], 0.5)
