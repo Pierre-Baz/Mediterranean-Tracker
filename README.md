@@ -37,6 +37,12 @@ Use a meal photo with the local 40-dish checkpoint and `dataset/nutrition.tsv`.
 
 Choose the dish from the three guesses, then pick the nutrition reference that best matches your meal. Enter the portion in grams or in the serving units listed by the source. The tracker prints the estimate and links to the reference.
 
+If the guesses miss your dish, choose **Choose a different dish** and search by name. You can also start with a search instead of a photo. Search uses the dishes with nutrition references and includes alternate names from the local dish catalog.
+
+```powershell
+py -3.12 track_meal.py --manual
+```
+
 Enter `y` to save the meal in the local history. To see today's meals and estimated total, run:
 
 ```powershell

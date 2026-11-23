@@ -8,10 +8,11 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from compare_phone_photos import evaluate, find_photos
 from recognition_data import ROOT, load_dataset, score
-from track_meal import portion_rate, save_meal, show_today
+from track_meal import choose_dish, portion_rate, save_meal, show_today
 
 
 DATASET = Path(__file__).resolve().parent / "dataset"
@@ -23,6 +24,16 @@ def read_manifest(name):
 
 
 class TestRecognitionBenchmark(unittest.TestCase):
+    def test_manual_lookup_accepts_an_alternate_dish_name(self):
+        with TemporaryDirectory(dir=ROOT) as temporary:
+            catalog = Path(temporary) / "dishes.tsv"
+            catalog.write_text(
+                "dish_id\tname\tsearch_terms\ntabbouleh\tTabbouleh\ttabouleh|tabbouli\n",
+                encoding="utf-8",
+            )
+            with patch("builtins.input", side_effect=["TABOULEH", "1"]), redirect_stdout(StringIO()):
+                self.assertEqual(choose_dish(["tabbouleh", "falafel"], catalog), "tabbouleh")
+
     def test_meal_tracker_uses_the_portion_units_from_the_reference(self):
         per_100g = {"kcal_per_100g": "53", "kcal_per_serving": "", "serving_g": ""}
         weighed = {"kcal_per_100g": "", "kcal_per_serving": "240", "serving_g": "120"}

@@ -124,6 +124,7 @@ def load_checkpoint(path, label_count):
 
 
 def predict_photo(model, labels, filename):
+    # Angelo, issue #1 is the top-three option for this command. The batch code already ranks the guesses.
     photo = load_photo(filename, WEIGHTS.transforms())
     show_prediction(filename, labels, probabilities(model, photo))
 

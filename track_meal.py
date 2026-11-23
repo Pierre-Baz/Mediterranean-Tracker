@@ -43,12 +43,41 @@ def choose(prompt, options):
         print(f"Enter a number from 0 to {len(options)}.")
 
 
-def read_references(nutrition_file, dish):
+def read_references(nutrition_file):
+    references = {}
     with nutrition_file.open(encoding="utf-8", newline="") as file:
-        return [
-            row for row in csv.DictReader(file, delimiter="\t")
-            if row["dish_id"] == dish and (row["kcal_per_100g"] or row["kcal_per_serving"])
+        for row in csv.DictReader(file, delimiter="\t"):
+            if row["kcal_per_100g"] or row["kcal_per_serving"]:
+                references.setdefault(row["dish_id"], []).append(row)
+    return references
+
+
+def choose_dish(dishes, catalog):
+    names = {dish: dish.replace("_", " ").title() for dish in sorted(dishes)}
+    search_terms = {dish: [name] for dish, name in names.items()}
+
+    if catalog.is_file():
+        with catalog.open(encoding="utf-8", newline="") as file:
+            for row in csv.DictReader(file, delimiter="\t"):
+                dish = row["dish_id"]
+                if dish in names:
+                    names[dish] = row["name"]
+                    search_terms[dish].append(row["name"])
+                    search_terms[dish].extend(row["search_terms"].split("|"))
+
+    while True:
+        query = input("Search for a dish, or press Enter to stop. ").strip()
+        if not query:
+            return None
+        query = query.replace("_", " ").casefold()
+        matches = [
+            dish for dish, terms in search_terms.items()
+            if any(query in term.casefold() for term in terms)
         ]
+        if matches:
+            choice = choose("Which dish is it? ", [names[dish] for dish in matches])
+            return matches[choice] if choice is not None else None
+        print("No dishes with a calorie reference matched. Try another name.")
 
 
 def portion_rate(reference):
@@ -102,6 +131,7 @@ def save_meal(history_file, dish, reference, amount, unit, calories):
 
 
 def show_today(history_file):
+    # Pierre, add a way to fix a portion here if someone saved the wrong amount.
     today = date.today().isoformat()
     meals = []
     if history_file.is_file():
@@ -128,15 +158,25 @@ def show_today(history_file):
 
 
 def track_meal(photo, model_dir, nutrition_file, history_file):
-    guesses = suggest_dishes(photo, model_dir)
-    print("\nPossible dishes")
-    options = [f"{guess['dish'].replace('_', ' ').title()} ({guess['score']:.1%})" for guess in guesses]
-    choice = choose("Which dish is it? ", options)
-    if choice is None:
-        return
+    dish = None
+    if photo is not None:
+        guesses = suggest_dishes(photo, model_dir)
+        print("\nPossible dishes")
+        options = [f"{guess['dish'].replace('_', ' ').title()} ({guess['score']:.1%})" for guess in guesses]
+        options.append("Choose a different dish")
+        choice = choose("Which dish is it? ", options)
+        if choice is None:
+            return
+        if choice < len(guesses):
+            dish = guesses[choice]["dish"]
 
-    dish = guesses[choice]["dish"]
-    references = read_references(nutrition_file, dish)
+    references_by_dish = read_references(nutrition_file)
+    if dish is None:
+        dish = choose_dish(references_by_dish, nutrition_file.with_name("dishes.tsv"))
+        if dish is None:
+            return
+
+    references = references_by_dish.get(dish, [])
     if not references:
         print(f"No calorie reference is available for {dish.replace('_', ' ')}.")
         return
@@ -172,6 +212,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("photo", nargs="?", type=Path, help="Path to a meal photo")
+    mode.add_argument("--manual", action="store_true", help="Search for a dish without using a photo")
     mode.add_argument("--today", action="store_true", help="Show today's saved meals and calorie total")
     parser.add_argument("--model-dir", type=Path, default=ROOT / "runs" / "regional-40" / "pytorch")
     parser.add_argument("--nutrition", type=Path, default=ROOT / "dataset" / "nutrition.tsv")
