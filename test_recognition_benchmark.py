@@ -1,14 +1,17 @@
 """Check that the expanded benchmark preserves the original split and local files."""
 
 import csv
+from contextlib import closing, redirect_stdout
 import hashlib
+from io import StringIO
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 
 from compare_phone_photos import evaluate, find_photos
 from recognition_data import ROOT, load_dataset, score
-from track_meal import portion_rate
+from track_meal import portion_rate, save_meal, show_today
 
 
 DATASET = Path(__file__).resolve().parent / "dataset"
@@ -28,6 +31,22 @@ class TestRecognitionBenchmark(unittest.TestCase):
         self.assertEqual(portion_rate(per_100g), (0.53, "grams"))
         self.assertEqual(portion_rate(weighed), (2.0, "grams"))
         self.assertEqual(portion_rate(menu_item), (822.0, "servings"))
+
+    def test_meal_total_only_includes_meals_from_today(self):
+        with TemporaryDirectory(dir=ROOT) as temporary:
+            history = Path(temporary) / "meals.sqlite3"
+            reference = {"variant": "Parsley tabbouleh", "source_url": "https://example.com"}
+            save_meal(history, "falafel", reference, 100, "grams", 300)
+            with closing(sqlite3.connect(history)) as database, database:
+                database.execute("UPDATE meals SET saved_at = '2000-01-01T12:00:00+00:00'")
+            save_meal(history, "tabbouleh", reference, 150, "grams", 80)
+
+            with redirect_stdout(StringIO()) as output:
+                show_today(history)
+
+            self.assertIn("Tabbouleh (150 grams) | 80 kcal", output.getvalue())
+            self.assertNotIn("Falafel", output.getvalue())
+            self.assertIn("Estimated total: 80 kcal", output.getvalue())
 
     def test_mean_per_dish_accuracy_weights_dishes_equally(self):
         report = score(["a", "b", "unused"], [0, 1, 1, 1], [0, 0, 0, 1])
