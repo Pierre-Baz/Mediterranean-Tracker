@@ -105,11 +105,25 @@ def ask_portion(unit):
         print("Enter a positive number.")
 
 
-def save_meal(history_file, dish, reference, amount, unit, calories):
+def estimate_calories(calories_per_unit, amount):
+    calories = calories_per_unit * amount
+    if not math.isfinite(calories) or calories < 0:
+        raise ValueError("This reference and portion do not give a valid calorie estimate.")
+    return round(calories, 0)
+
+
+def add_rate_column(database):
+    columns = database.execute("PRAGMA table_info(meals)").fetchall()
+    if not any(column[1] == "calories_per_unit" for column in columns):
+        database.execute("ALTER TABLE meals ADD COLUMN calories_per_unit REAL")
+
+
+def save_meal(history_file, dish, reference, amount, unit, calories, calories_per_unit=None):
     history_file.parent.mkdir(parents=True, exist_ok=True)
     saved_at = datetime.now().astimezone().isoformat(timespec="seconds")
 
     with closing(sqlite3.connect(history_file)) as database, database:
+        database.execute("BEGIN IMMEDIATE")
         database.execute("""
             CREATE TABLE IF NOT EXISTS meals (
                 saved_at TEXT NOT NULL,
@@ -118,43 +132,113 @@ def save_meal(history_file, dish, reference, amount, unit, calories):
                 portion REAL NOT NULL,
                 unit TEXT NOT NULL,
                 calories REAL NOT NULL,
-                source_url TEXT NOT NULL
+                source_url TEXT NOT NULL,
+                calories_per_unit REAL
             )
         """)
+        add_rate_column(database)
         database.execute(
             """
-            INSERT INTO meals (saved_at, dish, reference, portion, unit, calories, source_url)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO meals (
+                saved_at, dish, reference, portion, unit, calories, source_url, calories_per_unit
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (saved_at, dish, reference["variant"], amount, unit, calories, reference["source_url"]),
+            (
+                saved_at, dish, reference["variant"], amount, unit, calories,
+                reference["source_url"], calories_per_unit,
+            ),
         )
 
 
-def show_today(history_file):
-    # Pierre, add a way to fix a portion here if someone saved the wrong amount.
-    today = date.today().isoformat()
-    meals = []
-    if history_file.is_file():
-        with closing(sqlite3.connect(history_file)) as database:
-            meals = database.execute(
-                """
-                SELECT substr(saved_at, 12, 5), dish, portion, unit, calories
-                FROM meals
-                WHERE saved_at LIKE ?
-                ORDER BY saved_at, rowid
-                """,
-                (f"{today}T%",),
-            ).fetchall()
+def read_meals(history_file, day):
+    if not history_file.is_file():
+        return []
+    with closing(sqlite3.connect(history_file)) as database:
+        database.row_factory = sqlite3.Row
+        return database.execute(
+            """
+            SELECT rowid AS meal_id, *
+            FROM meals
+            WHERE saved_at LIKE ?
+            ORDER BY saved_at, meal_id
+            """,
+            (f"{day}T%",),
+        ).fetchall()
 
-    print(f"Meals for {today}")
-    total = 0.0
-    for saved_time, dish, portion, unit, calories in meals:
-        name = dish.replace("_", " ").title()
-        print(f"  {saved_time}  {name} ({portion:g} {unit}) | {calories:.0f} kcal")
-        total += calories
+
+def meal_label(meal):
+    name = meal["dish"].replace("_", " ").title()
+    saved_time = meal["saved_at"][11:16]
+    return f"{saved_time}  {name} ({meal['portion']:g} {meal['unit']}) | {meal['calories']:.0f} kcal"
+
+
+def show_today(history_file, day=None):
+    day = day or date.today().isoformat()
+    meals = read_meals(history_file, day)
+    print(f"Meals for {day}")
+    for meal in meals:
+        print(f"  {meal_label(meal)}")
     if not meals:
         print("No meals saved today.")
+    total = sum(meal["calories"] for meal in meals)
     print(f"Estimated total: {total:.0f} kcal")
+
+
+def saved_meal_rate(meal, nutrition_file):
+    saved_rate = dict(meal).get("calories_per_unit")
+    if saved_rate is not None:
+        return saved_rate
+
+    # Angelo, the first version only saved rounded totals. Find the original rate for those meals.
+    references = read_references(nutrition_file).get(meal["dish"], [])
+    rates = set()
+    for reference in references:
+        if reference["variant"] == meal["reference"] and reference["source_url"] == meal["source_url"]:
+            rate, unit = portion_rate(reference)
+            if unit == meal["unit"] and estimate_calories(rate, meal["portion"]) == meal["calories"]:
+                rates.add(rate)
+    if len(rates) != 1:
+        raise ValueError("Couldn't match the original calorie reference for this saved meal.")
+    return rates.pop()
+
+
+def edit_portion(history_file, nutrition_file):
+    day = date.today().isoformat()
+    meals = read_meals(history_file, day)
+    if not meals:
+        print("No meals saved today.")
+        return
+
+    choice = choose("Which meal should we fix? ", [meal_label(meal) for meal in meals])
+    if choice is None:
+        return
+    meal = meals[choice]
+    rate = saved_meal_rate(meal, nutrition_file)
+    amount = ask_portion(meal["unit"])
+    if amount is None:
+        return
+    calories = estimate_calories(rate, amount)
+    print(f"Corrected estimate: {calories:.0f} kcal for {amount:g} {meal['unit']}.")
+    if input("Save this correction? [y/N] ").strip().lower() not in {"y", "yes"}:
+        return
+
+    with closing(sqlite3.connect(history_file)) as database, database:
+        database.execute("BEGIN IMMEDIATE")
+        add_rate_column(database)
+        # Pierre, check the old amount so we don't overwrite a change from another window.
+        updated = database.execute(
+            """
+            UPDATE meals
+            SET portion = ?, calories = ?, calories_per_unit = ?
+            WHERE rowid = ? AND saved_at = ? AND portion = ? AND calories = ?
+            """,
+            (amount, calories, rate, meal["meal_id"], meal["saved_at"], meal["portion"], meal["calories"]),
+        )
+        if updated.rowcount != 1:
+            raise ValueError("This meal changed in another window. Open the meal list again.")
+    print("Portion updated.")
+    show_today(history_file, day)
 
 
 def track_meal(photo, model_dir, nutrition_file, history_file):
@@ -194,17 +278,14 @@ def track_meal(photo, model_dir, nutrition_file, history_file):
     if amount is None:
         return
 
-    calories = calories_per_unit * amount
-    if not math.isfinite(calories) or calories < 0:
-        raise ValueError("This reference and portion do not give a valid calorie estimate.")
-    calories = round(calories, 0)
+    calories = estimate_calories(calories_per_unit, amount)
 
     print(f"\nEstimated calories: {calories:.0f} kcal for {amount:g} {unit}.")
     print(f"Reference: {reference['variant']}")
     print(f"Source: {reference['source']} ({reference['source_record']})")
     print(reference["source_url"])
     if input("Save this meal for today? [y/N] ").strip().lower() in {"y", "yes"}:
-        save_meal(history_file, dish, reference, amount, unit, calories)
+        save_meal(history_file, dish, reference, amount, unit, calories, calories_per_unit)
         print("Meal saved.")
 
 
@@ -214,6 +295,7 @@ def main():
     mode.add_argument("photo", nargs="?", type=Path, help="Path to a meal photo")
     mode.add_argument("--manual", action="store_true", help="Search for a dish without using a photo")
     mode.add_argument("--today", action="store_true", help="Show today's saved meals and calorie total")
+    mode.add_argument("--edit-portion", action="store_true", help="Correct a portion saved today")
     parser.add_argument("--model-dir", type=Path, default=ROOT / "runs" / "regional-40" / "pytorch")
     parser.add_argument("--nutrition", type=Path, default=ROOT / "dataset" / "nutrition.tsv")
     parser.add_argument("--history", type=Path, default=ROOT / "runs" / "meal_history.sqlite3")
@@ -222,6 +304,8 @@ def main():
     try:
         if args.today:
             show_today(args.history)
+        elif args.edit_portion:
+            edit_portion(args.history, args.nutrition)
         else:
             track_meal(args.photo, args.model_dir, args.nutrition, args.history)
     except (EOFError, KeyboardInterrupt):

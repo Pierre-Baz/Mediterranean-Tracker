@@ -2,6 +2,7 @@
 
 import csv
 from contextlib import closing, redirect_stdout
+from datetime import date
 import hashlib
 from io import StringIO
 from pathlib import Path
@@ -12,7 +13,7 @@ from unittest.mock import patch
 
 from compare_phone_photos import evaluate, find_photos
 from recognition_data import ROOT, load_dataset, score
-from track_meal import choose_dish, portion_rate, save_meal, show_today
+from track_meal import choose_dish, edit_portion, portion_rate, save_meal, show_today
 
 
 DATASET = Path(__file__).resolve().parent / "dataset"
@@ -58,6 +59,51 @@ class TestRecognitionBenchmark(unittest.TestCase):
             self.assertIn("Tabbouleh (150 grams) | 80 kcal", output.getvalue())
             self.assertNotIn("Falafel", output.getvalue())
             self.assertIn("Estimated total: 80 kcal", output.getvalue())
+
+    def test_portion_edit_uses_the_saved_rate_without_the_nutrition_table(self):
+        with TemporaryDirectory(dir=ROOT) as temporary:
+            history = Path(temporary) / "meals.sqlite3"
+            nutrition = Path(temporary) / "no-nutrition.tsv"
+            reference = {"variant": "Cheese manousheh", "source_url": "https://example.com"}
+            save_meal(history, "manakish", reference, 1, "servings", 822, 822)
+
+            with patch("builtins.input", side_effect=["1", "0.5", "n"]), redirect_stdout(StringIO()):
+                edit_portion(history, nutrition)
+            with patch("builtins.input", side_effect=["1", "0.5", "y"]), redirect_stdout(StringIO()) as output:
+                edit_portion(history, nutrition)
+
+            self.assertIn("Manakish (1 servings) | 822 kcal", output.getvalue())
+            self.assertIn("Manakish (0.5 servings) | 411 kcal", output.getvalue())
+            self.assertIn("Estimated total: 411 kcal", output.getvalue())
+
+    def test_portion_edit_recalculates_a_meal_saved_before_rates_were_stored(self):
+        with TemporaryDirectory(dir=ROOT) as temporary:
+            history = Path(temporary) / "meals.sqlite3"
+            nutrition = Path(temporary) / "nutrition.tsv"
+            nutrition.write_text(
+                "dish_id\tvariant\tkcal_per_100g\tkcal_per_serving\tserving_g\tsource_url\n"
+                "tabbouleh\tParsley tabbouleh\t53\t\t\thttps://example.com\n",
+                encoding="utf-8",
+            )
+            with closing(sqlite3.connect(history)) as database, database:
+                database.execute("""
+                    CREATE TABLE meals (
+                        saved_at TEXT, dish TEXT, reference TEXT, portion REAL,
+                        unit TEXT, calories REAL, source_url TEXT
+                    )
+                """)
+                database.execute(
+                    "INSERT INTO meals VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (f"{date.today()}T12:00:00", "tabbouleh", "Parsley tabbouleh",
+                     150, "grams", 80, "https://example.com"),
+                )
+
+            with patch("builtins.input", side_effect=["1", "200", "y"]), redirect_stdout(StringIO()):
+                edit_portion(history, nutrition)
+
+            with closing(sqlite3.connect(history)) as database:
+                meal = database.execute("SELECT portion, calories, calories_per_unit FROM meals").fetchone()
+            self.assertEqual(meal, (200, 106, 0.53))
 
     def test_mean_per_dish_accuracy_weights_dishes_equally(self):
         report = score(["a", "b", "unused"], [0, 1, 1, 1], [0, 0, 0, 1])

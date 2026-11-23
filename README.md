@@ -49,6 +49,12 @@ Enter `y` to save the meal in the local history. To see today's meals and estima
 py -3.12 track_meal.py --today
 ```
 
+If you saved the wrong portion today, pick the meal and enter the corrected amount in the same units.
+
+```powershell
+py -3.12 track_meal.py --edit-portion
+```
+
 The history is stored in the ignored `runs/meal_history.sqlite3` file.
 
 ## Run on Windows
