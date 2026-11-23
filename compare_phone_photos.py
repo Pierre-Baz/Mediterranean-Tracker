@@ -70,7 +70,7 @@ def find_photos(folder, labels, existing_hashes):
         with path.open("rb") as file:
             digest = hashlib.file_digest(file, "sha256").hexdigest()
             file.seek(0)
-            # Commons records use SHA-1 for originals. Releases and normalized images use SHA-256.
+            # Commons uses a different hash for originals, so check both.
             original_hash = hashlib.file_digest(file, "sha1").hexdigest()
         if digest in existing_hashes or original_hash in existing_hashes:
             raise ValueError(f"{relative} is an exact copy of a benchmark image.")

@@ -52,8 +52,8 @@ def assign_splits(original, new):
     for photo in new:
         new_groups[photo["source_group"]].append(photo)
 
-    # Keep previously assigned photographers in the same split across every dish.
-    # Place new photographers together, starting with ones who cover more dishes.
+    # Keep each photographer in one split, even when they shot several dishes.
+    # Place the largest groups of photos first.
     groups = sorted(new_groups, key=lambda group: (group not in existing_groups, -len(new_groups[group]), group))
     for group in groups:
         photos = new_groups[group]

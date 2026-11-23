@@ -59,9 +59,9 @@ def load_dataset(manifest):
 
     label_ids = {dish: index for index, dish in enumerate(labels)}
     splits = {split: [] for split in MINIMUMS}
-    groups = {}
-    hashes = set()
-    paths = set()
+    split_by_group = {}
+    seen_hashes = set()
+    seen_paths = set()
     for row in rows:
         dish = row["dish_id"]
         if dish not in label_ids:
@@ -73,12 +73,12 @@ def load_dataset(manifest):
 
         if not path.is_relative_to(folder) or not path.is_file():
             raise ValueError(f"Missing image or image outside the dataset: {row['path']}")
-        if path in paths or not checksum or checksum in hashes:
+        if path in seen_paths or not checksum or checksum in seen_hashes:
             raise ValueError(f"Duplicate image or missing checksum: {path}")
-        if not group or groups.setdefault(group, split) != split:
+        if not group or split_by_group.setdefault(group, split) != split:
             raise ValueError(f"Missing source group or group shared between splits: {group}")
-        paths.add(path)
-        hashes.add(checksum)
+        seen_paths.add(path)
+        seen_hashes.add(checksum)
         splits[split].append((str(path), label_ids[dish]))
     return labels, splits
 
@@ -92,17 +92,21 @@ def score(labels, actual, predicted):
     if not actual or len(actual) != len(predicted):
         raise ValueError("Scoring needs matching, nonempty labels and predictions.")
     matrix = [[0 for _ in labels] for _ in labels]
-    for truth, guess in zip(actual, predicted):
-        if not (0 <= truth < len(labels) and 0 <= guess < len(labels)):
+    for actual_id, predicted_id in zip(actual, predicted):
+        if not (0 <= actual_id < len(labels) and 0 <= predicted_id < len(labels)):
             raise ValueError("Label index is outside the class mapping.")
-        matrix[truth][guess] += 1
+        matrix[actual_id][predicted_id] += 1
+
     per_dish = {}
-    for index, label in enumerate(labels):
-        support = sum(matrix[index])
-        correct = matrix[index][index]
+    for index, (label, row) in enumerate(zip(labels, matrix)):
+        photo_count = sum(row)
+        correct = row[index]
         per_dish[label] = {
-            "photos": support, "correct": correct, "accuracy": correct / support if support else None,
+            "photos": photo_count,
+            "correct": correct,
+            "accuracy": correct / photo_count if photo_count else None,
         }
+
     dish_accuracies = [row["accuracy"] for row in per_dish.values() if row["photos"]]
     return {
         "accuracy": sum(row["correct"] for row in per_dish.values()) / len(actual),
@@ -126,16 +130,21 @@ def save_run(args, framework, version, weights, labels, splits, history, predict
     }
     if predictions is not None:
         actual = [label for _, label in splits["test"]]
-        counts = Counter(label for _, label in splits["train"])
-        majority = max(range(len(labels)), key=lambda label: counts[label])
+        train_counts = Counter(label for _, label in splits["train"])
+        # The labels are sorted, so ties go to the dish that comes first alphabetically.
+        majority = max(range(len(labels)), key=train_counts.__getitem__)
         data["model"] = score(labels, actual, predictions)
         data["baseline"] = score(labels, actual, [majority] * len(actual))
         data["baseline"]["dish"] = labels[majority]
+
         dataset_folder = args.manifest.resolve().parent
         data["test_predictions"] = [
-            {"path": Path(path).relative_to(dataset_folder).as_posix(),
-             "actual": labels[truth], "predicted": labels[guess]}
-            for (path, truth), guess in zip(splits["test"], predictions)
+            {
+                "path": Path(path).relative_to(dataset_folder).as_posix(),
+                "actual": labels[actual_id],
+                "predicted": labels[predicted_id],
+            }
+            for (path, actual_id), predicted_id in zip(splits["test"], predictions)
         ]
 
     path = args.output_dir / "run.json"

@@ -9,7 +9,13 @@ from torch.utils.data import DataLoader, Dataset, TensorDataset
 from torchvision.models import MobileNet_V2_Weights, mobilenet_v2
 
 from recognition_data import (
-    BATCH_SIZE, arguments, load_dataset, print_batch_predictions, read_labels, save_run, show_prediction,
+    BATCH_SIZE,
+    arguments,
+    load_dataset,
+    print_batch_predictions,
+    read_labels,
+    save_run,
+    show_prediction,
 )
 
 
@@ -43,27 +49,36 @@ def build_model(class_count, weights):
 
 
 def extract_features(model, examples):
-    features, labels = [], []
+    feature_batches = []
+    label_batches = []
+    loader = DataLoader(FoodPhotos(examples), batch_size=BATCH_SIZE)
+
     with torch.no_grad():
-        for images, batch_labels in DataLoader(FoodPhotos(examples), batch_size=BATCH_SIZE):
-            features.append(model.features(images).mean(dim=(2, 3)))
-            labels.append(batch_labels)
-    return TensorDataset(torch.cat(features), torch.cat(labels))
+        for images, labels in loader:
+            feature_maps = model.features(images)
+            # Average each map down to one number. Together they describe one photo.
+            feature_batches.append(feature_maps.mean(dim=(2, 3)))
+            label_batches.append(labels)
+
+    return TensorDataset(torch.cat(feature_batches), torch.cat(label_batches))
 
 
 def train_classifier(classifier, training, validation, args):
     generator = torch.Generator().manual_seed(args.seed)
-    loader = DataLoader(training, batch_size=BATCH_SIZE, shuffle=True, generator=generator)
+    train_batches = DataLoader(training, batch_size=BATCH_SIZE, shuffle=True, generator=generator)
     loss_function = nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(classifier.parameters(), lr=0.001)
+    validation_features, validation_labels = validation.tensors
+
     history = []
-    best_loss = float("inf")
+    best_validation_loss = float("inf")
     best_weights = None
+
     for epoch in range(1, args.epochs + 1):
         classifier.train()
         train_loss = 0.0
         train_correct = 0
-        for features, labels in loader:
+        for features, labels in train_batches:
             optimizer.zero_grad()
             logits = classifier(features)
             loss = loss_function(logits, labels)
@@ -74,14 +89,16 @@ def train_classifier(classifier, training, validation, args):
 
         classifier.eval()
         with torch.no_grad():
-            features, labels = validation.tensors
-            logits = classifier(features)
-            val_loss = loss_function(logits, labels).item()
-            val_accuracy = (logits.argmax(dim=1) == labels).float().mean().item()
+            validation_logits = classifier(validation_features)
+            val_loss = loss_function(validation_logits, validation_labels).item()
+            correct = validation_logits.argmax(dim=1) == validation_labels
+            val_accuracy = correct.float().mean().item()
 
-        if val_loss < best_loss:
-            best_loss = val_loss
+        if val_loss < best_validation_loss:
+            best_validation_loss = val_loss
+            # Save a copy so the next epoch can't change our best weights.
             best_weights = {name: tensor.clone() for name, tensor in classifier.state_dict().items()}
+
         history.append({
             "epoch": epoch,
             "loss": train_loss / len(training),
@@ -89,7 +106,11 @@ def train_classifier(classifier, training, validation, args):
             "val_loss": val_loss,
             "val_accuracy": val_accuracy,
         })
-        print(f"Epoch {epoch}/{args.epochs} | val loss {val_loss:.4f} | val accuracy {val_accuracy:.1%}")
+        print(
+            f"Epoch {epoch}/{args.epochs} | val loss {val_loss:.4f} "
+            f"| val accuracy {val_accuracy:.1%}"
+        )
+
     if best_weights is None:
         raise ValueError("Training did not produce a checkpoint with finite validation loss.")
     classifier.load_state_dict(best_weights)
@@ -129,7 +150,10 @@ def main():
         model = load_checkpoint(checkpoint, len(labels))
         if args.predict_batch:
             transform = WEIGHTS.transforms()
-            print_batch_predictions(labels, lambda filename: phone_probabilities(model, transform, filename))
+            print_batch_predictions(
+                labels,
+                lambda filename: phone_probabilities(model, transform, filename),
+            )
         else:
             predict_photo(model, labels, args.predict)
         return
@@ -138,6 +162,7 @@ def main():
     print(f"PyTorch {torch.__version__} on CPU. Dishes: {', '.join(labels)}")
     model = build_model(len(labels), weights=WEIGHTS)
     print("Extracting training and validation features")
+    # The feature layers are frozen, so we can reuse their output every epoch.
     training = extract_features(model, splits["train"])
     validation = extract_features(model, splits["validation"])
     history = train_classifier(model.classifier, training, validation, args)
@@ -150,9 +175,10 @@ def main():
     predictions = None
     if not args.smoke_test:
         print("Evaluating the selected checkpoint on the test split")
+        test_batches = DataLoader(FoodPhotos(splits["test"]), batch_size=BATCH_SIZE)
         predictions = []
         with torch.no_grad():
-            for images, _ in DataLoader(FoodPhotos(splits["test"]), batch_size=BATCH_SIZE):
+            for images, _ in test_batches:
                 predictions.extend(model(images).argmax(dim=1).tolist())
     save_run(args, "PyTorch", torch.__version__, WEIGHTS.name, labels, splits, history, predictions)
 
