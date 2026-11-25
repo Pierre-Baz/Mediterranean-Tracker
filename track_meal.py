@@ -173,14 +173,14 @@ def meal_label(meal):
     return f"{saved_time}  {name} ({meal['portion']:g} {meal['unit']}) | {meal['calories']:.0f} kcal"
 
 
-def show_today(history_file, day=None):
-    day = day or date.today().isoformat()
+def show_meals(history_file, day):
+    # Angelo, use this same list for today and for any day we look up.
     meals = read_meals(history_file, day)
     print(f"Meals for {day}")
     for meal in meals:
         print(f"  {meal_label(meal)}")
     if not meals:
-        print("No meals saved today.")
+        print(f"No meals saved for {day}.")
     total = sum(meal["calories"] for meal in meals)
     print(f"Estimated total: {total:.0f} kcal")
 
@@ -203,13 +203,14 @@ def saved_meal_rate(meal, nutrition_file):
     return rates.pop()
 
 
-def edit_portion(history_file, nutrition_file):
-    day = date.today().isoformat()
+def edit_portion(history_file, nutrition_file, day=None):
+    day = day or date.today().isoformat()
     meals = read_meals(history_file, day)
     if not meals:
-        print("No meals saved today.")
+        print(f"No meals saved for {day}.")
         return
 
+    print(f"Meals for {day}")
     choice = choose("Which meal should we fix? ", [meal_label(meal) for meal in meals])
     if choice is None:
         return
@@ -238,7 +239,7 @@ def edit_portion(history_file, nutrition_file):
         if updated.rowcount != 1:
             raise ValueError("This meal changed in another window. Open the meal list again.")
     print("Portion updated.")
-    show_today(history_file, day)
+    show_meals(history_file, day)
 
 
 def track_meal(photo, model_dir, nutrition_file, history_file):
@@ -289,13 +290,27 @@ def track_meal(photo, model_dir, nutrition_file, history_file):
         print("Meal saved.")
 
 
+def parse_day(value):
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("Enter a date as YYYY-MM-DD.") from None
+    if day.isoformat() != value:
+        raise argparse.ArgumentTypeError("Enter a date as YYYY-MM-DD.")
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("photo", nargs="?", type=Path, help="Path to a meal photo")
     mode.add_argument("--manual", action="store_true", help="Search for a dish without using a photo")
     mode.add_argument("--today", action="store_true", help="Show today's saved meals and calorie total")
-    mode.add_argument("--edit-portion", action="store_true", help="Correct a portion saved today")
+    mode.add_argument("--day", type=parse_day, metavar="YYYY-MM-DD", help="Show meals from a selected day")
+    mode.add_argument(
+        "--edit-portion", nargs="?", type=parse_day, const=date.today().isoformat(),
+        metavar="YYYY-MM-DD", help="Correct a portion from today or from a selected day",
+    )
     parser.add_argument("--model-dir", type=Path, default=ROOT / "runs" / "regional-40" / "pytorch")
     parser.add_argument("--nutrition", type=Path, default=ROOT / "dataset" / "nutrition.tsv")
     parser.add_argument("--history", type=Path, default=ROOT / "runs" / "meal_history.sqlite3")
@@ -303,9 +318,11 @@ def main():
 
     try:
         if args.today:
-            show_today(args.history)
+            show_meals(args.history, date.today().isoformat())
+        elif args.day:
+            show_meals(args.history, args.day)
         elif args.edit_portion:
-            edit_portion(args.history, args.nutrition)
+            edit_portion(args.history, args.nutrition, args.edit_portion)
         else:
             track_meal(args.photo, args.model_dir, args.nutrition, args.history)
     except (EOFError, KeyboardInterrupt):

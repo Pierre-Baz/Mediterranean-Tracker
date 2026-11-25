@@ -2,7 +2,7 @@
 
 import csv
 from contextlib import closing, redirect_stdout
-from datetime import date
+from datetime import date, timedelta
 import hashlib
 from io import StringIO
 from pathlib import Path
@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from compare_phone_photos import evaluate, find_photos
 from recognition_data import ROOT, load_dataset, score
-from track_meal import choose_dish, edit_portion, portion_rate, save_meal, show_today
+from track_meal import choose_dish, edit_portion, portion_rate, save_meal, show_meals
 
 
 DATASET = Path(__file__).resolve().parent / "dataset"
@@ -54,7 +54,7 @@ class TestRecognitionBenchmark(unittest.TestCase):
             save_meal(history, "tabbouleh", reference, 150, "grams", 80)
 
             with redirect_stdout(StringIO()) as output:
-                show_today(history)
+                show_meals(history, date.today().isoformat())
 
             self.assertIn("Tabbouleh (150 grams) | 80 kcal", output.getvalue())
             self.assertNotIn("Falafel", output.getvalue())
@@ -104,6 +104,27 @@ class TestRecognitionBenchmark(unittest.TestCase):
             with closing(sqlite3.connect(history)) as database:
                 meal = database.execute("SELECT portion, calories, calories_per_unit FROM meals").fetchone()
             self.assertEqual(meal, (200, 106, 0.53))
+
+    def test_portion_edit_updates_the_selected_day_only(self):
+        with TemporaryDirectory(dir=ROOT) as temporary:
+            history = Path(temporary) / "meals.sqlite3"
+            nutrition = Path(temporary) / "no-nutrition.tsv"
+            reference = {"variant": "Parsley tabbouleh", "source_url": "https://example.com"}
+            yesterday = (date.today() - timedelta(days=1)).isoformat()
+            save_meal(history, "tabbouleh", reference, 150, "grams", 80, 0.53)
+            with closing(sqlite3.connect(history)) as database, database:
+                database.execute("UPDATE meals SET saved_at = ?", (f"{yesterday}T12:00:00",))
+            save_meal(history, "tabbouleh", reference, 100, "grams", 53, 0.53)
+
+            # Pierre, both entries are tabbouleh. The selected date tells us which one to change.
+            with patch("builtins.input", side_effect=["1", "200", "y"]), redirect_stdout(StringIO()) as output:
+                edit_portion(history, nutrition, yesterday)
+
+            self.assertIn(f"Meals for {yesterday}", output.getvalue())
+            self.assertIn("Estimated total: 106 kcal", output.getvalue())
+            with redirect_stdout(StringIO()) as output:
+                show_meals(history, date.today().isoformat())
+            self.assertIn("Estimated total: 53 kcal", output.getvalue())
 
     def test_mean_per_dish_accuracy_weights_dishes_equally(self):
         report = score(["a", "b", "unused"], [0, 1, 1, 1], [0, 0, 0, 1])
