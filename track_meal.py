@@ -311,7 +311,14 @@ def main():
         "--edit-portion", nargs="?", type=parse_day, const=date.today().isoformat(),
         metavar="YYYY-MM-DD", help="Correct a portion from today or from a selected day",
     )
-    parser.add_argument("--model-dir", type=Path, default=ROOT / "runs" / "regional-40" / "pytorch")
+    model = parser.add_mutually_exclusive_group()
+    model.add_argument("--model-dir", type=Path, help="Use a different local checkpoint")
+    model.add_argument(
+        "--expanded", dest="model_dir", action="store_const",
+        const=ROOT / "runs" / "expanded-local" / "pytorch",
+        help="Use the local 108-dish checkpoint",
+    )
+    parser.set_defaults(model_dir=ROOT / "runs" / "regional-40" / "pytorch")
     parser.add_argument("--nutrition", type=Path, default=ROOT / "dataset" / "nutrition.tsv")
     parser.add_argument("--history", type=Path, default=ROOT / "runs" / "meal_history.sqlite3")
     args = parser.parse_args()

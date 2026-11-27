@@ -35,6 +35,12 @@ Use a meal photo with the local 40-dish checkpoint and `dataset/nutrition.tsv`.
 & ./.venv/pytorch/Scripts/python.exe track_meal.py 'C:/path/to/food.jpg'
 ```
 
+Add `--expanded` to try the local 108-dish checkpoint if it has been trained on this laptop.
+
+```powershell
+& ./.venv/pytorch/Scripts/python.exe track_meal.py --expanded 'C:/path/to/food.jpg'
+```
+
 Choose the dish from the three guesses, then pick the nutrition reference that best matches your meal. Enter the portion in grams or in the serving units listed by the source. The tracker prints the estimate and links to the reference.
 
 If the guesses miss your dish, choose **Choose a different dish** and search by name. You can also start with a search instead of a photo. Search uses the dishes with nutrition references and includes alternate names from the local dish catalog.
