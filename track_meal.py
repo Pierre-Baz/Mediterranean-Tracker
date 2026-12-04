@@ -224,6 +224,12 @@ def edit_portion(history_file, nutrition_file, day=None):
     if input("Save this correction? [y/N] ").strip().lower() not in {"y", "yes"}:
         return
 
+    update_meal_portion(history_file, meal, amount, calories, rate)
+    print("Portion updated.")
+    show_meals(history_file, day)
+
+
+def update_meal_portion(history_file, meal, amount, calories, rate):
     with closing(sqlite3.connect(history_file)) as database, database:
         database.execute("BEGIN IMMEDIATE")
         add_rate_column(database)
@@ -238,8 +244,6 @@ def edit_portion(history_file, nutrition_file, day=None):
         )
         if updated.rowcount != 1:
             raise ValueError("This meal changed in another window. Open the meal list again.")
-    print("Portion updated.")
-    show_meals(history_file, day)
 
 
 def track_meal(photo, model_dir, nutrition_file, history_file):

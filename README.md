@@ -29,6 +29,19 @@ See [Train the regional PyTorch model](#train-the-regional-pytorch-model) to reb
 
 ## Try the meal tracker
 
+### Browser demo
+
+Run the frontend from PowerShell. It uses the same local checkpoints, nutrition table, and meal journal as the terminal version.
+
+```powershell
+& ./.venv/pytorch/Scripts/python.exe -m pip install Flask==3.1.2
+& ./.venv/pytorch/Scripts/python.exe tracker_web.py
+```
+
+Open [the local tracker](http://127.0.0.1:5050). Drop in a photo or try the sample, then confirm a dish and choose a nutrition reference. The journal lets you view a date and edit portions. The 108-dish option uses the local expanded checkpoint when available.
+
+### Terminal demo
+
 Use a meal photo with the local 40-dish checkpoint and `dataset/nutrition.tsv`.
 
 ```powershell

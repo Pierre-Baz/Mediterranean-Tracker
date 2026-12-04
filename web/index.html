@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mediterranean Tracker</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/web/style.css">
+  <script src="/web/app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap nav">
+      <a class="brand" href="#tracker"><span class="brand-icon" aria-hidden="true">✳</span> Mediterranean Tracker</a>
+      <nav aria-label="Main navigation"><a href="#tracker">Log a meal</a><a href="#journal">Meal journal</a></nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">The Mediterranean table</p>
+        <h1 id="hero-title">What’s on<br>your <em>plate?</em></h1>
+        <p>Start with a photo, confirm the dish, and estimate calories for the portion you ate.</p>
+        <a class="button light" href="#tracker">Log a meal</a>
+      </div>
+      <figure class="hero-photo">
+        <img src="/sample" alt="Wara’ enab, stuffed grape leaves with lemon" id="hero-image">
+        <figcaption>Wara’ enab <span>Stuffed grape leaves</span></figcaption>
+      </figure>
+    </section>
+
+    <section id="tracker" aria-labelledby="tracker-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">Meal tracker</p><h2 id="tracker-title">From photo to portion</h2></div>
+        <label class="model-picker">Recognition model
+          <select id="model"><option value="regional">Regional · 40 dishes</option><option value="expanded">Expanded · 108 dishes</option></select>
+        </label>
+      </div>
+      <div class="workspace">
+        <article class="card">
+          <h3>Meal photo</h3>
+          <div class="drop" id="drop">
+            <img id="preview" alt="Selected meal" hidden>
+            <div id="drop-copy"><span class="upload-icon" aria-hidden="true">↑</span><strong>Drop a photo here</strong><span>JPG, PNG or WebP up to 12 MB</span></div>
+            <label class="button outline" for="photo">Choose photo</label>
+            <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" class="visually-hidden">
+          </div>
+          <div class="photo-actions">
+            <button id="scan" disabled>Find dish</button>
+            <button id="sample" class="plain">Try the sample</button>
+          </div>
+          <p class="message" id="scan-message" role="status"></p>
+        </article>
+        <article class="card portion">
+          <h3>Dish &amp; portion</h3>
+          <div id="guesses" class="guesses" aria-label="Dish suggestions"></div>
+          <label for="dish-search">Find a dish by name</label>
+          <input type="search" id="dish-search" placeholder="Search for tabbouleh, hummus…">
+          <div class="search-results" id="matches" hidden></div>
+          <p id="picked" class="picked" hidden></p>
+          <p id="portion-message" role="status" class="message"></p>
+          <form id="portion-form" hidden>
+            <label for="reference">Nutrition reference</label>
+            <select id="reference"></select>
+            <label for="amount" id="unit">Portion</label>
+            <input type="number" id="amount" min="0.01" step="any" placeholder="Enter an amount" required>
+            <div class="estimate"><div><span>Estimated energy</span><strong id="energy">—</strong></div>
+              <a id="source" target="_blank" rel="noopener noreferrer" hidden>View source</a></div>
+            <button id="save" type="submit" disabled>Save meal</button>
+          </form>
+        </article>
+      </div>
+    </section>
+
+    <section id="journal" aria-labelledby="journal-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">Your history</p><h2 id="journal-title">Meal journal</h2></div>
+        <label class="model-picker">Journal date<input id="day" type="date"></label>
+      </div>
+      <div class="card journal">
+        <div class="total"><span>Estimated daily total</span><strong id="total">0 kcal</strong></div>
+        <div id="entries"></div><p role="status" class="message" id="journal-message"></p>
+      </div>
+    </section>
+    <footer><span>Mediterranean Tracker</span><span>Photos and meal history stay on this device.</span></footer>
+  </main>
+</body>
+</html>
