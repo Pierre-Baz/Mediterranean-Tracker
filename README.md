@@ -40,6 +40,12 @@ Run the frontend from PowerShell. It uses the same local checkpoints, nutrition 
 
 Open [the local tracker](http://127.0.0.1:5050). Drop in a photo or try the sample, then confirm a dish and choose a nutrition reference. The journal lets you view a date and edit portions. The 108-dish option uses the local expanded checkpoint when available.
 
+Run the browser route tests from the same environment. They use a temporary journal and a stand-in for the model.
+
+```powershell
+& ./.venv/pytorch/Scripts/python.exe -m unittest -v test_tracker_web test_recognition_benchmark
+```
+
 ### Terminal demo
 
 Use a meal photo with the local 40-dish checkpoint and `dataset/nutrition.tsv`.
