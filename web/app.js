@@ -40,6 +40,7 @@ function button(label, onClick, className = "") {
 }
 
 function showPhoto(file, sample = false) {
+  if (scanning || saving) return;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   photo = file;
   samplePhoto = sample;
@@ -48,14 +49,31 @@ function showPhoto(file, sample = false) {
   $("preview").hidden = false;
   $("drop-copy").hidden = true;
   $("guesses").replaceChildren();
-  $("scan").disabled = false;
+  // A new photo needs its own dish and portion, even if the old lookup is still running.
+  choosing++;
+  dish = undefined;
+  references = [];
+  $("picked").hidden = true;
+  $("portion-form").hidden = true;
+  $("amount").value = "";
+  $("dish-search").value = "";
+  showMatches();
+  message("portion-message", "");
   message("scan-message", "");
+  updateScanControls();
+}
+
+function updateScanControls() {
+  const busy = scanning || saving;
+  for (const id of ["model", "photo", "sample"]) $(id).disabled = busy;
+  $("scan").disabled = busy || !(photo || samplePhoto);
 }
 
 async function scan() {
-  if (scanning) return;
+  if (scanning || saving || !(photo || samplePhoto)) return;
   scanning = true;
-  for (const id of ["scan", "model", "photo", "sample"]) $(id).disabled = true;
+  updateScanControls();
+  $("guesses").replaceChildren();
   message("scan-message", "Looking at the photo…");
   const form = new FormData();
   form.append("model", $("model").value);
@@ -78,7 +96,7 @@ async function scan() {
     message("scan-message", error.message, true);
   } finally {
     scanning = false;
-    for (const id of ["scan", "model", "photo", "sample"]) $(id).disabled = false;
+    updateScanControls();
   }
 }
 
@@ -147,6 +165,7 @@ async function save(event) {
   event.preventDefault();
   if (saving) return;
   saving = true;
+  updateScanControls();
   updateEstimate();
   try {
     await api("/api/meals", send("POST", {
@@ -160,6 +179,7 @@ async function save(event) {
     message("portion-message", error.message, true);
   } finally {
     saving = false;
+    updateScanControls();
     updateEstimate();
   }
 }
@@ -197,10 +217,9 @@ function journalEntry(meal, day) {
       try {
         await api("/api/meals/" + meal.meal_id + "?day=" + encodeURIComponent(day),
           send("PATCH", {amount: amount.valueAsNumber, previous_amount: meal.portion}));
-        await loadJournal();
-        message("journal-message", "Portion updated.");
+        if ($("day").value === day) await loadJournal("Portion updated.");
       } catch (error) {
-        message("journal-message", error.message, true);
+        if ($("day").value === day) message("journal-message", error.message, true);
         submit.disabled = false;
       }
     });
@@ -211,17 +230,23 @@ function journalEntry(meal, day) {
   return entry;
 }
 
-async function loadJournal() {
+async function loadJournal(successMessage = "") {
   const selection = ++loadingDay;
   const day = $("day").value;
-  if (!day) return;
+  // Clear the old entries so they can't be edited while another date loads.
+  $("entries").replaceChildren();
+  $("total").textContent = "—";
+  if (!day) {
+    message("journal-message", "Choose a date to view your meals.");
+    return;
+  }
   message("journal-message", "Loading meals…");
   try {
     const meals = await api("/api/meals?day=" + encodeURIComponent(day));
     if (selection !== loadingDay) return;
     $("entries").replaceChildren(...meals.map(meal => journalEntry(meal, day)));
     $("total").textContent = number.format(meals.reduce((sum, meal) => sum + meal.calories, 0)) + " kcal";
-    message("journal-message", meals.length ? "" : "No meals saved for this date.");
+    message("journal-message", meals.length ? successMessage : "No meals saved for this date.");
   } catch (error) {
     if (selection === loadingDay) message("journal-message", error.message, true);
   }
@@ -239,7 +264,7 @@ $("photo").addEventListener("change", event => {
 });
 $("drop").addEventListener("dragover", event => {
   event.preventDefault();
-  if (!scanning) $("drop").classList.add("dragging");
+  if (!scanning && !saving) $("drop").classList.add("dragging");
 });
 $("drop").addEventListener("dragleave", () => $("drop").classList.remove("dragging"));
 $("drop").addEventListener("drop", event => {
@@ -254,7 +279,7 @@ $("reference").addEventListener("change", updateEstimate);
 $("amount").addEventListener("input", updateEstimate);
 $("portion-form").addEventListener("submit", save);
 $("day").value = today();
-$("day").addEventListener("change", loadJournal);
+$("day").addEventListener("change", () => loadJournal());
 api("/api/dishes").then(dishes => { searchDishes = dishes; showMatches(); })
   .catch(error => message("portion-message", error.message, true));
 loadJournal();

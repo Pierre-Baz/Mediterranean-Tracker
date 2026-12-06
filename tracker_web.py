@@ -56,9 +56,12 @@ def local_error(error):
 
 
 def amount_from(data):
+    value = data.get("amount")
+    if isinstance(value, bool):
+        raise ValueError("Enter a positive portion.")
     try:
-        amount = float(data.get("amount"))
-    except (TypeError, ValueError):
+        amount = float(value)
+    except (TypeError, ValueError, OverflowError):
         amount = 0
     if not math.isfinite(amount) or amount <= 0:
         raise ValueError("Enter a positive portion.")
@@ -155,7 +158,8 @@ def log_meal():
         raise ValueError("Select a dish.")
     options = references_for(data.get("dish"))
     reference_id = data.get("reference")
-    if not isinstance(reference_id, int) or not 0 <= reference_id < len(options):
+    # A JSON checkbox value would otherwise count as reference number 0 or 1.
+    if type(reference_id) is not int or not 0 <= reference_id < len(options):
         raise ValueError("Select a nutrition reference.")
     reference = options[reference_id]
     amount = amount_from(data)
@@ -186,7 +190,8 @@ def correct(meal_id):
     if meal is None:
         return jsonify(error="This meal is no longer in the selected day."), 404
     data = request_data()
-    if data.get("previous_amount") != meal["portion"]:
+    previous_amount = data.get("previous_amount")
+    if isinstance(previous_amount, bool) or previous_amount != meal["portion"]:
         raise ValueError("This portion changed. Refresh the journal and try again.")
     amount = amount_from(data)
     rate = saved_meal_rate(meal, app.config["NUTRITION"])
