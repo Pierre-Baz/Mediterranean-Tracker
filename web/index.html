@@ -11,7 +11,7 @@
 <body>
   <header class="masthead">
     <div class="wrap nav">
-      <a class="brand" href="#tracker"><span class="brand-icon" aria-hidden="true">✳</span> Mediterranean Tracker</a>
+      <a class="brand" href="#"><span class="brand-icon" aria-hidden="true"></span> Mediterranean Tracker</a>
       <nav aria-label="Main navigation"><a href="#tracker">Log a meal</a><a href="#journal">Meal journal</a></nav>
     </div>
   </header>
@@ -20,8 +20,11 @@
       <div class="hero-copy">
         <p class="eyebrow">The Mediterranean table</p>
         <h1 id="hero-title">What’s on<br>your <em>plate?</em></h1>
-        <p>Start with a photo, confirm the dish, and estimate calories for the portion you ate.</p>
-        <a class="button light" href="#tracker">Log a meal</a>
+        <p>Identify a dish from a photo, check your portion and add it to your journal.</p>
+        <div class="hero-actions">
+          <button class="light" id="upload">Choose a photo <span aria-hidden="true">↗</span></button>
+          <button id="sample">Try the sample</button>
+        </div>
       </div>
       <figure class="hero-photo">
         <img src="/sample" alt="Wara’ enab, stuffed grape leaves with lemon" id="hero-image">
@@ -31,7 +34,7 @@
 
     <section id="tracker" aria-labelledby="tracker-title">
       <div class="section-heading">
-        <div><p class="eyebrow">Meal tracker</p><h2 id="tracker-title">From photo to portion</h2></div>
+        <div><h2 id="tracker-title">Log a meal</h2></div>
         <label class="model-picker">Recognition model
           <select id="model"><option value="regional">Regional · 40 dishes</option><option value="expanded">Expanded · 108 dishes</option></select>
         </label>
@@ -47,23 +50,31 @@
           </div>
           <div class="photo-actions">
             <button id="scan" disabled>Find dish</button>
-            <button id="sample" class="plain">Try the sample</button>
+            <button id="clear" class="plain" hidden>Remove photo</button>
           </div>
           <p class="message" id="scan-message" role="status"></p>
         </article>
-        <article class="card portion">
+        <article class="card portion" id="portion">
           <h3>Dish &amp; portion</h3>
           <div id="guesses" class="guesses" aria-label="Dish suggestions"></div>
           <label for="dish-search">Find a dish by name</label>
           <input type="search" id="dish-search" placeholder="Search for tabbouleh, hummus…">
           <div class="search-results" id="matches" hidden></div>
-          <p id="picked" class="picked" hidden></p>
+          <div id="quick" hidden>
+            <p>Quick picks</p>
+            <div id="menu"></div>
+          </div>
+          <div class="selection">
+            <p id="picked" class="picked" hidden></p>
+            <button id="change-dish" class="plain" hidden>Change dish</button>
+          </div>
           <p id="portion-message" role="status" class="message"></p>
           <form id="portion-form" hidden>
             <label for="reference">Nutrition reference</label>
             <select id="reference"></select>
             <label for="amount" id="unit">Portion</label>
             <input type="number" id="amount" min="0.01" step="any" placeholder="Enter an amount" required>
+            <div id="sizes" aria-label="Portion shortcuts"></div>
             <div class="estimate"><div><span>Estimated energy</span><strong id="energy">—</strong></div>
               <a id="source" target="_blank" rel="noopener noreferrer" hidden>View source</a></div>
             <button id="save" type="submit" disabled>Save meal</button>
@@ -75,7 +86,10 @@
     <section id="journal" aria-labelledby="journal-title">
       <div class="section-heading">
         <div><p class="eyebrow">Your history</p><h2 id="journal-title">Meal journal</h2></div>
-        <label class="model-picker">Journal date<input id="day" type="date"></label>
+        <div class="dates">
+          <button class="plain" id="today">Today</button>
+          <label class="model-picker">Journal date<input id="day" type="date"></label>
+        </div>
       </div>
       <div class="card journal">
         <div class="total"><span>Estimated daily total</span><strong id="total">0 kcal</strong></div>

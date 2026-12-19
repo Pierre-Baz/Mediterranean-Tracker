@@ -28,6 +28,11 @@ MODELS = {
     "expanded": ROOT / "runs" / "expanded-local" / "pytorch",
 }
 SAMPLE = ROOT / "dataset/images/mena150/wara_enab/mena150_03888e5d89e125f3df83.jpg"
+QUICK_PICKS = {
+    "hummus": "mena150/hummus/mena150_0925727e8e640a275a87.jpg",
+    "falafel": "commons/falafel/commons_126093835.jpg",
+    "baklava": "commons/baklava/commons_161205347.jpg",
+}
 
 
 @app.before_request
@@ -100,6 +105,16 @@ def home():
 def sample():
     if SAMPLE.is_file():
         return send_file(SAMPLE)
+    return "", 404
+
+
+@app.get("/menu/<dish>")
+def menu_photo(dish):
+    # Only the three menu photos are available through this route.
+    if dish in QUICK_PICKS:
+        path = ROOT / "dataset/images" / QUICK_PICKS[dish]
+        if path.is_file():
+            return send_file(path)
     return "", 404
 
 

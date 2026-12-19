@@ -45,6 +45,18 @@ class TrackerWebTests(unittest.TestCase):
         self.assertEqual((serving["rate"], serving["unit"], serving["url"]), (75, "servings", ""))
         self.assertEqual(self.client.get("/api/references/missing").json, [])
 
+    def test_menu_only_serves_the_listed_photos(self):
+        root = app.config["NUTRITION"].parent
+        images = root / "dataset" / "images"
+        images.mkdir(parents=True)
+        Image.new("RGB", (10, 10)).save(images / "meal.jpg")
+        with patch("tracker_web.ROOT", root), patch("tracker_web.QUICK_PICKS", {"hummus": "meal.jpg"}):
+            with self.client.get("/menu/hummus") as response:
+                self.assertEqual(response.mimetype, "image/jpeg")
+            self.assertEqual(self.client.get("/menu/meal.jpg").status_code, 404)
+            (images / "meal.jpg").unlink()
+            self.assertEqual(self.client.get("/menu/hummus").status_code, 404)
+
     def test_jpeg_upload_uses_selected_model(self):
         photo = BytesIO()
         Image.new("RGB", (10, 10)).save(photo, format="JPEG")

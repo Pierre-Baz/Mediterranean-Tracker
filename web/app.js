@@ -45,28 +45,41 @@ function showPhoto(file, sample = false) {
   photo = file;
   samplePhoto = sample;
   previewUrl = file ? URL.createObjectURL(file) : null;
-  $("preview").src = sample ? "/sample" : previewUrl;
-  $("preview").hidden = false;
-  $("drop-copy").hidden = true;
+  const hasPhoto = Boolean(sample || file);
+  if (hasPhoto) $("preview").src = sample ? "/sample" : previewUrl;
+  else $("preview").removeAttribute("src");
+  $("preview").hidden = !hasPhoto;
+  $("clear").hidden = !hasPhoto;
+  $("drop-copy").hidden = hasPhoto;
+  $("photo").value = "";
   $("guesses").replaceChildren();
-  // A new photo needs its own dish and portion, even if the old lookup is still running.
+  resetDish();
+  message("scan-message", "");
+  updateScanControls();
+}
+
+function resetDish() {
+  // Ignore any lookup that's still running for the last dish.
   choosing++;
   dish = undefined;
   references = [];
   $("picked").hidden = true;
+  $("change-dish").hidden = true;
+  for (const choice of $("guesses").children) choice.setAttribute("aria-pressed", "false");
   $("portion-form").hidden = true;
   $("amount").value = "";
   $("dish-search").value = "";
   showMatches();
   message("portion-message", "");
-  message("scan-message", "");
-  updateScanControls();
 }
 
 function updateScanControls() {
   const busy = scanning || saving;
-  for (const id of ["model", "photo", "sample"]) $(id).disabled = busy;
+  for (const id of ["model", "photo", "sample", "upload", "clear"]) $(id).disabled = busy;
+  for (const id of ["amount", "reference", "change-dish", "dish-search"]) $(id).disabled = saving;
+  for (const size of $("sizes").children) size.disabled = saving;
   $("scan").disabled = busy || !(photo || samplePhoto);
+  $("scan").textContent = scanning ? "Looking at your photo…" : "Find dish";
 }
 
 async function scan() {
@@ -83,15 +96,16 @@ async function scan() {
   try {
     const guesses = await api("/api/scan", {method: "POST", body: form});
     $("guesses").replaceChildren(...guesses.map(guess => {
-      const choice = button(
-        guess.name + " · " + (guess.score * 100).toFixed(1) + "%",
-        () => selectDish(guess.dish, guess.name), "guess",
-      );
+      const choice = button(guess.name, () => selectDish(guess.dish, guess.name), "guess");
+      const score = document.createElement("span");
+      score.textContent = (guess.score * 100).toFixed(1) + "%";
+      choice.append(score);
       choice.dataset.dish = guess.dish;
       choice.setAttribute("aria-pressed", String(dish === guess.dish));
       return choice;
     }));
-    message("scan-message", "Pick a guess or search for the dish by name.");
+    message("scan-message", "Check the suggestions or search by name.");
+    if (!dish && window.matchMedia("(max-width: 730px)").matches) $("portion").scrollIntoView();
   } catch (error) {
     message("scan-message", error.message, true);
   } finally {
@@ -100,10 +114,25 @@ async function scan() {
   }
 }
 
+function showQuickPicks() {
+  for (const id of ["hummus", "falafel", "baklava"]) {
+    const item = searchDishes.find(entry => entry.id === id);
+    if (!item) continue;
+    const pick = button(item.name, () => selectDish(id, item.name));
+    const image = new Image();
+    image.alt = "";
+    image.onerror = () => image.remove();
+    image.src = "/menu/" + id;
+    pick.prepend(image);
+    $("menu").append(pick);
+  }
+}
+
 function showMatches() {
   const query = $("dish-search").value.trim().toLocaleLowerCase();
   $("matches").replaceChildren();
   $("matches").hidden = !query;
+  $("quick").hidden = Boolean(query || dish || !$("menu").childElementCount);
   if (!query) return;
   const matches = searchDishes.filter(item =>
     (item.name + " " + item.aliases).toLocaleLowerCase().includes(query));
@@ -117,8 +146,10 @@ async function selectDish(id, name) {
   if (saving) return;
   const selection = ++choosing;
   dish = id;
+  $("quick").hidden = true;
   $("picked").textContent = name;
   $("picked").hidden = false;
+  $("change-dish").hidden = false;
   $("matches").hidden = true;
   $("dish-search").value = "";
   $("portion-form").hidden = true;
@@ -138,10 +169,23 @@ async function selectDish(id, name) {
     $("reference").replaceChildren(...references.map(item => new Option(item.name, item.id)));
     $("portion-form").hidden = false;
     message("portion-message", "");
-    updateEstimate();
+    showSizes();
   } catch (error) {
     if (selection === choosing) message("portion-message", error.message, true);
   }
+}
+
+function showSizes() {
+  const reference = references[$("reference").selectedIndex];
+  const grams = reference.unit === "grams";
+  const sizes = grams ? [50, 100, 150, 200] : [0.5, 1, 1.5, 2];
+  // A number in grams makes little sense after switching to servings.
+  $("amount").value = "";
+  $("sizes").replaceChildren(...sizes.map(size => button(size + (grams ? " g" : "×"), () => {
+    $("amount").value = size;
+    updateEstimate();
+  }, "plain")));
+  updateEstimate();
 }
 
 function updateEstimate() {
@@ -272,14 +316,34 @@ $("drop").addEventListener("drop", event => {
   $("drop").classList.remove("dragging");
   if (!scanning && event.dataTransfer.files[0]) showPhoto(event.dataTransfer.files[0]);
 });
-$("sample").addEventListener("click", () => { showPhoto(null, true); scan(); });
+$("upload").addEventListener("click", () => $("photo").click());
+$("photo").addEventListener("change", () => $("tracker").scrollIntoView());
+$("clear").addEventListener("click", () => showPhoto(null));
+$("sample").addEventListener("click", () => {
+  showPhoto(null, true);
+  $("tracker").scrollIntoView();
+  scan();
+});
+$("model").addEventListener("change", () => {
+  $("guesses").replaceChildren();
+  message("scan-message", photo || samplePhoto ? "Find the dish again with this model." : "");
+});
 $("scan").addEventListener("click", scan);
+$("change-dish").addEventListener("click", resetDish);
 $("dish-search").addEventListener("input", showMatches);
-$("reference").addEventListener("change", updateEstimate);
+$("reference").addEventListener("change", showSizes);
 $("amount").addEventListener("input", updateEstimate);
 $("portion-form").addEventListener("submit", save);
 $("day").value = today();
 $("day").addEventListener("change", () => loadJournal());
-api("/api/dishes").then(dishes => { searchDishes = dishes; showMatches(); })
+$("today").addEventListener("click", () => {
+  $("day").value = today();
+  loadJournal();
+});
+api("/api/dishes").then(dishes => {
+    searchDishes = dishes;
+    showQuickPicks();
+    showMatches();
+  })
   .catch(error => message("portion-message", error.message, true));
 loadJournal();
