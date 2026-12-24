@@ -40,6 +40,8 @@ Run the frontend from PowerShell. It uses the same local checkpoints, nutrition 
 
 Open [the local tracker](http://127.0.0.1:5050). Drop in a photo or try the sample, then confirm a dish and choose a nutrition reference. The journal lets you view a date and edit portions. The 108-dish option uses the local expanded checkpoint when available.
 
+The local `dataset/nutrients.json` file adds protein, carbohydrates, fat and fiber to matching recipes. Enter the portion once to see the estimates in grams. The journal keeps the original rates when you edit a portion. A partial daily total shows how many meals contributed. Older entries and recipes without data show unknown values.
+
 After a scan, open **Explain prediction**. Pick any of the three suggestions to compare its Grad-CAM overlay with the exact image crop MobileNetV2 saw. Changing this menu only changes the explanation. Select a dish from the prediction buttons to log it.
 
 Grad-CAM averages the gradients of a dish's raw score across each final feature map. It combines the maps with those weights and keeps positive contributions. Warmer areas show stronger support within that image. Each map scales independently, so color intensity cannot compare confidence between dishes. The original grid is only 7 × 7, too coarse to outline ingredients or measure portions.

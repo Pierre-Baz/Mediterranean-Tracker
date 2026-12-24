@@ -2,6 +2,7 @@
 
 from datetime import date
 from io import BytesIO
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -33,6 +34,28 @@ class TrackerWebTests(unittest.TestCase):
             "NUTRITION": nutrition, "HISTORY": root / "meals.sqlite3", "TESTING": True,
         }))
         self.client = app.test_client()
+
+    def test_nutrients_follow_the_saved_recipe_after_an_edit(self):
+        path = app.config["NUTRITION"].with_name("nutrients.json")
+        path.write_text(json.dumps({
+            "Parsley tabbouleh": {
+                "dish_id": "tabbouleh", "source_url": "https://example.org/1",
+                "per_100g": {"protein": 1.9, "fat": 0},
+            },
+            "Recipe serving": {
+                "dish_id": "tabbouleh", "source_url": "bad-link",
+                "per_serving": {"protein": 6},
+            },
+        }), encoding="utf-8")
+        refs = self.client.get("/api/references/tabbouleh").json
+        self.assertEqual(refs[1]["nutrients"], {"protein": 6})
+        self.client.post("/api/meals", json={"dish": "tabbouleh", "reference": 0, "amount": 200})
+        meal = self.client.get("/api/meals").json[0]
+        self.assertEqual(meal["nutrients"], {"protein": 3.8, "fat": 0})
+        path.unlink()
+        self.client.patch(f"/api/meals/{meal['meal_id']}", json={"previous_amount": 200, "amount": 100})
+        self.assertEqual(self.client.get("/api/meals").json[0]["nutrients"], {"protein": 1.9, "fat": 0})
+        self.assertEqual(self.client.get("/api/references/tabbouleh").json[0]["nutrients"], {})
 
     def test_home_and_dish_references(self):
         with self.client.get("/") as response:

@@ -3,6 +3,7 @@
 import argparse
 from contextlib import closing
 import csv
+import json
 from datetime import date, datetime
 import math
 from pathlib import Path
@@ -49,13 +50,47 @@ def choose(prompt, options):
         print(f"Enter a number from 0 to {len(options)}.")
 
 
+NUTRIENTS = ("protein", "carbs", "fat", "fiber")
+
+
 def read_references(nutrition_file):
     references = {}
+    nutrient_file = nutrition_file.with_name("nutrients.json")
+    nutrients = json.loads(nutrient_file.read_text(encoding="utf-8")) if nutrient_file.is_file() else {}
     with nutrition_file.open(encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file, delimiter="\t"):
             if row["kcal_per_100g"] or row["kcal_per_serving"]:
+                # Two recipes for the same dish can have very different ingredients.
+                entry = nutrients.get(row["variant"])
+                if entry and entry["source_url"] == row["source_url"] and entry["dish_id"] == row["dish_id"]:
+                    row["per_100g"] = entry.get("per_100g", {})
+                    row["per_serving"] = entry.get("per_serving", {})
                 references.setdefault(row["dish_id"], []).append(row)
     return references
+
+
+def nutrient_rates(reference):
+    weighed = reference.get("kcal_per_100g") or reference.get("serving_g")
+    values = reference.get("per_100g" if weighed else "per_serving", {})
+    divisor = 100 if weighed else 1
+    return {key: values[key] / divisor for key in NUTRIENTS if key in values}
+
+
+def meal_nutrients(meal):
+    # Older journal entries have no recorded nutrient rates.
+    rates = json.loads(dict(meal).get("nutrient_rates") or "{}")
+    return {key: rate * meal["portion"] for key, rate in rates.items()}
+
+
+def nutrient_summary(meals):
+    parts = []
+    for key in NUTRIENTS:
+        values = [meal[key] for meal in meals if key in meal]
+        amount = f"{sum(values):.1f} g" if values else "unavailable"
+        if values and len(values) < len(meals):
+            amount += f" ({len(values)}/{len(meals)} meals)"
+        parts.append(f"{key.title()} {amount}")
+    return " | ".join(parts)
 
 
 def choose_dish(dishes, catalog):
@@ -118,10 +153,12 @@ def estimate_calories(calories_per_unit, amount):
     return round(calories, 0)
 
 
-def add_rate_column(database):
-    columns = database.execute("PRAGMA table_info(meals)").fetchall()
-    if not any(column[1] == "calories_per_unit" for column in columns):
+def add_rate_columns(database):
+    columns = {row[1] for row in database.execute("PRAGMA table_info(meals)")}
+    if "calories_per_unit" not in columns:
         database.execute("ALTER TABLE meals ADD COLUMN calories_per_unit REAL")
+    if "nutrient_rates" not in columns:
+        database.execute("ALTER TABLE meals ADD COLUMN nutrient_rates TEXT")
 
 
 def save_meal(history_file, dish, reference, amount, unit, calories, calories_per_unit=None):
@@ -142,17 +179,18 @@ def save_meal(history_file, dish, reference, amount, unit, calories, calories_pe
                 calories_per_unit REAL
             )
         """)
-        add_rate_column(database)
+        add_rate_columns(database)
         database.execute(
             """
             INSERT INTO meals (
-                saved_at, dish, reference, portion, unit, calories, source_url, calories_per_unit
+                saved_at, dish, reference, portion, unit, calories, source_url, calories_per_unit, nutrient_rates
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 saved_at, dish, reference["variant"], amount, unit, calories,
                 reference["source_url"], calories_per_unit,
+                json.dumps(nutrient_rates(reference)),
             ),
         )
 
@@ -185,10 +223,13 @@ def show_meals(history_file, day):
     print(f"Meals for {day}")
     for meal in meals:
         print(f"  {meal_label(meal)}")
+        print("   ", nutrient_summary([meal_nutrients(meal)]))
     if not meals:
         print(f"No meals saved for {day}.")
     total = sum(meal["calories"] for meal in meals)
     print(f"Estimated total: {total:.0f} kcal")
+    if meals:
+        print("Daily nutrients:", nutrient_summary([meal_nutrients(meal) for meal in meals]))
 
 
 def saved_meal_rate(meal, nutrition_file):
@@ -238,7 +279,7 @@ def edit_portion(history_file, nutrition_file, day=None):
 def update_meal_portion(history_file, meal, amount, calories, rate):
     with closing(sqlite3.connect(history_file)) as database, database:
         database.execute("BEGIN IMMEDIATE")
-        add_rate_column(database)
+        add_rate_columns(database)
         # Pierre, check the old amount so we don't overwrite a change from another window.
         updated = database.execute(
             """
@@ -292,6 +333,7 @@ def track_meal(photo, model_dir, nutrition_file, history_file):
     calories = estimate_calories(calories_per_unit, amount)
 
     print(f"\nEstimated calories: {calories:.0f} kcal for {amount:g} {unit}.")
+    print(nutrient_summary([{key: amount * rate for key, rate in nutrient_rates(reference).items()}]))
     print(f"Reference: {reference['variant']}")
     print(f"Source: {reference['source']} ({reference['source_record']})")
     print(reference["source_url"])

@@ -185,6 +185,16 @@ footer {
 .cam-images figure { margin: 0; min-width: 0; text-align: center; font-weight: 600; }
 .cam-images img { width: 100%; aspect-ratio: 1; border-radius: 8px; }
 #cam-note { font-size: .9rem; margin: 10px 0 0; }
+.nutrients:not(:empty) {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+  margin: 14px 0; font-size: .88rem; color: var(--muted);
+}
+.nutrients > div { border-left: 3px solid #d39851; padding-left: 9px; overflow-wrap: anywhere; }
+.nutrients strong { display: block; color: var(--ink); font-size: 1rem; }
+.nutrients small { display: block; color: var(--orange); }
+@media (max-width: 950px) {
+  .nutrients:not(:empty) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 730px) {
   .wrap { width: calc(100% - 30px); }
   .nav, .nav nav { gap: 12px; }

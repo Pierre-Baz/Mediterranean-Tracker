@@ -20,7 +20,7 @@
       <div class="hero-copy">
         <p class="eyebrow">The Mediterranean table</p>
         <h1 id="hero-title">What’s on<br>your <em>plate?</em></h1>
-        <p>Identify a dish from a photo, check your portion and add it to your journal.</p>
+        <p>Identify a dish from a photo and track calories, protein, carbs, fat and fiber for your portion.</p>
         <div class="hero-actions">
           <button class="light" id="upload">Choose a photo <span aria-hidden="true">↗</span></button>
           <button id="sample">Try the sample</button>
@@ -87,6 +87,7 @@
             <div id="sizes" aria-label="Portion shortcuts"></div>
             <div class="estimate"><div><span>Estimated energy</span><strong id="energy">—</strong></div>
               <a id="source" target="_blank" rel="noopener noreferrer" hidden>View source</a></div>
+            <div class="nutrients" id="meal-nutrients" aria-live="polite"></div>
             <button id="save" type="submit" disabled>Save meal</button>
           </form>
         </article>
@@ -103,6 +104,7 @@
       </div>
       <div class="card journal">
         <div class="total"><span>Estimated daily total</span><strong id="total">0 kcal</strong></div>
+        <div class="nutrients" id="day-nutrients" aria-live="polite"></div>
         <div id="entries"></div><p role="status" class="message" id="journal-message"></p>
       </div>
     </section>

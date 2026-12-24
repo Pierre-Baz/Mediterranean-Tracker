@@ -5,3 +5,8 @@ __pycache__/
 !/dataset/*.py
 !/dataset/README.md
 /runs/
+/Submission/
+/.chart-data-*/
+*.sqlite
+*.sqlite3
+*.db

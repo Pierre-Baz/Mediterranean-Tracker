@@ -10,9 +10,12 @@ This local collection contains photos for dish recognition and a separate table 
 | [photos.tsv](photos.tsv) | Join photo paths to dish IDs, split, attribution, license scope, original label evidence, and duplicate or review status. Paths are relative to this directory. |
 | [dishes.tsv](dishes.tsv) | Look up dish names, regions and alternate spellings. Regions indicate where a dish is associated or eaten. Several cuisines share dishes. |
 | [nutrition.tsv](nutrition.tsv) | Look up calories for a particular recipe, product or menu item. Blank cells indicate an unavailable measurement. |
+| [nutrients.json](nutrients.json) | Optional local nutrient amounts in grams. Each variant must match the dish ID and source URL in the calorie table. Copy this file alongside the TSV when moving the app. |
 | [summary.json](summary.json) | Check the totals, split coverage and verification status for the local snapshot. |
 | [release_labels.tsv](release_labels.tsv) | See how upstream class names map to the local dish IDs. |
 | [photo_exclusions.tsv](photo_exclusions.tsv) | See the images rejected during spot checks. |
+
+The nutrient file uses the recipe name as its key and stores `dish_id`, `source_url` and a `per_100g` object with available values for `protein`, `carbs`, `fat` and `fiber`. Serving-only entries can use `per_serving`. Omit missing and trace amounts. Sources include Lebanese University tables 13–14 and 20–21, USDA FNDDS records and Me Nutrition recipe estimates. A missing file leaves calorie tracking available.
 
 ### Excel and CSV exports
 

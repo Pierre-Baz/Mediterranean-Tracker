@@ -11,7 +11,7 @@ from flask import Flask, jsonify, request, send_file
 from PIL import Image
 
 from track_meal import (
-    ROOT, estimate_calories, parse_day, portion_rate, read_meals, read_references,
+    ROOT, estimate_calories, meal_nutrients, nutrient_rates, parse_day, portion_rate, read_meals, read_references,
     save_meal, saved_meal_rate, suggest_dishes, update_meal_portion,
 )
 
@@ -164,6 +164,7 @@ def references(dish):
         url = reference["source_url"]
         options.append(dict(
             id=index, name=reference["variant"], rate=rate, unit=unit,
+            nutrients=nutrient_rates(reference),
             serving=reference["serving_description"], source=reference["source"],
             url=url if urlsplit(url).scheme in {"https", "http"} else "",
         ))
@@ -199,7 +200,14 @@ def history_day():
 def history():
     names = catalog()
     meals = read_meals(app.config["HISTORY"], history_day())
-    return jsonify([dict(dict(meal), name=dish_name(meal["dish"], names)) for meal in meals])
+    entries = []
+    for meal in meals:
+        entry = dict(meal)
+        entry.pop("nutrient_rates", None)
+        entry["name"] = dish_name(meal["dish"], names)
+        entry["nutrients"] = meal_nutrients(meal)
+        entries.append(entry)
+    return jsonify(entries)
 
 
 @app.patch("/api/meals/<int:meal_id>")

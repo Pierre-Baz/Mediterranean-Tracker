@@ -223,6 +223,29 @@ function showSizes() {
   updateEstimate();
 }
 
+const nutrientNames = ["protein", "carbs", "fat", "fiber"];
+const grams = new Intl.NumberFormat(undefined, {maximumFractionDigits: 1});
+
+function showNutrients(container, meals) {
+  container.replaceChildren();
+  if (!meals.length) return;
+  for (const key of nutrientNames) {
+    const values = meals.map(meal => meal[key]).filter(Number.isFinite);
+    const item = document.createElement("div");
+    item.textContent = key[0].toUpperCase() + key.slice(1);
+    const amount = document.createElement("strong");
+    const total = values.reduce((sum, value) => sum + value, 0);
+    amount.textContent = values.length ? grams.format(total) + " g" : "Unknown";
+    item.append(amount);
+    if (values.length && values.length < meals.length) {
+      const coverage = document.createElement("small");
+      coverage.textContent = values.length + " of " + meals.length + " meals";
+      item.append(coverage);
+    }
+    container.append(item);
+  }
+}
+
 function updateEstimate() {
   const reference = references[$("reference").selectedIndex];
   if (!reference) return;
@@ -234,6 +257,9 @@ function updateEstimate() {
   $("unit").textContent = reference.unit === "servings" && reference.serving
     ? "Servings (" + reference.serving + ")" : "Portion in " + reference.unit;
   $("energy").textContent = valid ? number.format(calories) + " kcal" : "—";
+  const nutrients = {};
+  for (const [key, rate] of Object.entries(reference.nutrients)) nutrients[key] = rate * amount;
+  showNutrients($("meal-nutrients"), valid ? [nutrients] : []);
   $("source").hidden = !reference.url;
   if (reference.url) $("source").href = reference.url;
   $("source").title = reference.source;
@@ -279,6 +305,12 @@ function journalEntry(meal, day) {
   summary.textContent = meal.saved_at.slice(11, 16) + " · " + meal.portion + " " + meal.unit
     + " · " + number.format(meal.calories) + " kcal";
   details.append(name, summary);
+  const breakdown = document.createElement("span");
+  breakdown.textContent = nutrientNames.map(key => {
+    const value = meal.nutrients[key];
+    return key + " " + (Number.isFinite(value) ? grams.format(value) + " g" : "unknown");
+  }).join(" · ");
+  details.append(breakdown);
   const edit = button("Edit portion", () => {
     const form = document.createElement("form");
     const label = document.createElement("label");
@@ -315,6 +347,7 @@ async function loadJournal(successMessage = "") {
   // Clear the old entries so they can't be edited while another date loads.
   $("entries").replaceChildren();
   $("total").textContent = "—";
+  $("day-nutrients").replaceChildren();
   if (!day) {
     message("journal-message", "Choose a date to view your meals.");
     return;
@@ -324,6 +357,7 @@ async function loadJournal(successMessage = "") {
     const meals = await api("/api/meals?day=" + encodeURIComponent(day));
     if (selection !== loadingDay) return;
     $("entries").replaceChildren(...meals.map(meal => journalEntry(meal, day)));
+    showNutrients($("day-nutrients"), meals.map(meal => meal.nutrients));
     $("total").textContent = number.format(meals.reduce((sum, meal) => sum + meal.calories, 0)) + " kcal";
     message("journal-message", meals.length ? successMessage : "No meals saved for this date.");
   } catch (error) {
