@@ -52,7 +52,7 @@ function showPhoto(file, sample = false) {
   $("clear").hidden = !hasPhoto;
   $("drop-copy").hidden = hasPhoto;
   $("photo").value = "";
-  $("guesses").replaceChildren();
+  clearPredictions();
   resetDish();
   message("scan-message", "");
   updateScanControls();
@@ -82,21 +82,56 @@ function updateScanControls() {
   $("scan").textContent = scanning ? "Looking at your photo…" : "Find dish";
 }
 
+function clearPredictions() {
+  $("guesses").replaceChildren();
+  $("explanation").hidden = true;
+  $("explanation").open = false;
+  $("target").replaceChildren();
+  $("target").onchange = null;
+  $("crop").removeAttribute("src");
+  $("overlay").removeAttribute("src");
+}
+
+function showExplanation(crop, guesses) {
+  $("crop").src = crop;
+  $("target").replaceChildren(...guesses.map(guess =>
+    new Option(guess.name + " · " + (guess.score * 100).toFixed(1) + "%", guess.dish)));
+  function compare() {
+    const guess = guesses[$("target").selectedIndex];
+    $("overlay").src = guess.overlay || crop;
+    $("overlay").alt = "Grad-CAM for " + guess.name;
+    $("cam-note").textContent = guess.overlay
+      ? "Orange and red show stronger support for " + guess.name +
+        ". Each map has its own scale. Comparing maps won’t change your meal."
+      : "No positive region stood out for " + guess.name + ". Both images show the input.";
+  }
+  $("target").onchange = compare;
+  compare();
+  $("explanation").hidden = false;
+}
+
 async function scan() {
   if (scanning || saving || !(photo || samplePhoto)) return;
   scanning = true;
   updateScanControls();
-  $("guesses").replaceChildren();
+  clearPredictions();
   message("scan-message", "Looking at the photo…");
   const form = new FormData();
+  form.append("explain", "true");
   form.append("model", $("model").value);
   if (samplePhoto) form.append("sample", "true");
   else form.append("photo", photo);
 
   try {
-    const guesses = await api("/api/scan", {method: "POST", body: form});
+    const {crop, guesses} = await api("/api/scan", {method: "POST", body: form});
+    showExplanation(crop, guesses);
     $("guesses").replaceChildren(...guesses.map(guess => {
-      const choice = button(guess.name, () => selectDish(guess.dish, guess.name), "guess");
+      const choice = button(guess.name, () => {
+        if (saving) return;
+        $("target").value = guess.dish;
+        $("target").onchange();
+        selectDish(guess.dish, guess.name);
+      }, "guess");
       const score = document.createElement("span");
       score.textContent = (guess.score * 100).toFixed(1) + "%";
       choice.append(score);
@@ -325,7 +360,7 @@ $("sample").addEventListener("click", () => {
   scan();
 });
 $("model").addEventListener("change", () => {
-  $("guesses").replaceChildren();
+  clearPredictions();
   message("scan-message", photo || samplePhoto ? "Find the dish again with this model." : "");
 });
 $("scan").addEventListener("click", scan);

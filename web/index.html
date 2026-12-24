@@ -57,6 +57,16 @@
         <article class="card portion" id="portion">
           <h3>Dish &amp; portion</h3>
           <div id="guesses" class="guesses" aria-label="Dish suggestions"></div>
+          <details id="explanation" hidden>
+            <summary>Explain prediction</summary>
+            <label for="target">Compare model suggestions</label>
+            <select id="target"></select>
+            <div class="cam-images">
+              <figure><img id="crop" alt="Center crop used by the model"><figcaption>Model input</figcaption></figure>
+              <figure><img id="overlay" alt=""><figcaption>Grad-CAM</figcaption></figure>
+            </div>
+            <p role="status" id="cam-note"></p>
+          </details>
           <label for="dish-search">Find a dish by name</label>
           <input type="search" id="dish-search" placeholder="Search for tabbouleh, hummus…">
           <div class="search-results" id="matches" hidden></div>

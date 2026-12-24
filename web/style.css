@@ -175,6 +175,16 @@ footer {
 .estimate, .total { flex-wrap: wrap; overflow-wrap: anywhere; }
 .total strong, .estimate strong { white-space: normal; max-width: 100%; }
 .hero-photo figcaption { box-shadow: 0 3px 15px #18272824; }
+#explanation {
+  margin: 12px 0 18px; padding: 14px 16px; color: var(--ink);
+  background: #f9f2e4; border-radius: 12px;
+}
+#explanation summary { font-weight: 700; cursor: pointer; color: var(--green); }
+#explanation label { margin-top: 12px; }
+.cam-images { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.cam-images figure { margin: 0; min-width: 0; text-align: center; font-weight: 600; }
+.cam-images img { width: 100%; aspect-ratio: 1; border-radius: 8px; }
+#cam-note { font-size: .9rem; margin: 10px 0 0; }
 @media (max-width: 730px) {
   .wrap { width: calc(100% - 30px); }
   .nav, .nav nav { gap: 12px; }

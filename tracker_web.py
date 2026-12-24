@@ -138,9 +138,13 @@ def scan():
         except (OSError, SyntaxError, Image.DecompressionBombError):
             raise ValueError("That photo couldn't be opened. Try a JPG, PNG, or WebP file.") from None
         photo.seek(0)
-    guesses = suggest_dishes(photo, model)
+    explain = request.form.get("explain") == "true"
+    result = suggest_dishes(photo, model, explain=explain)
     names = catalog()
-    return jsonify([dict(guess, name=dish_name(guess["dish"], names)) for guess in guesses])
+    guesses = result["guesses"] if explain else result
+    for guess in guesses:
+        guess["name"] = dish_name(guess["dish"], names)
+    return jsonify(result)
 
 
 @app.get("/api/dishes")

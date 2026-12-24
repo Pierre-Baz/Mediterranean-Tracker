@@ -134,10 +134,13 @@ def probabilities(model, photo):
         return model(photo.unsqueeze(0))[0].softmax(dim=0).tolist()
 
 
-def phone_probabilities(model, transform, filename):
+def phone_tensor(transform, filename):
     with Image.open(filename) as image:
-        photo = transform(ImageOps.exif_transpose(image).convert("RGB"))
-    return probabilities(model, photo)
+        return transform(ImageOps.exif_transpose(image).convert("RGB"))
+
+
+def phone_probabilities(model, transform, filename):
+    return probabilities(model, phone_tensor(transform, filename))
 
 
 def main():

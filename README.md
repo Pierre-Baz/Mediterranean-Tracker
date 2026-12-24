@@ -40,10 +40,14 @@ Run the frontend from PowerShell. It uses the same local checkpoints, nutrition 
 
 Open [the local tracker](http://127.0.0.1:5050). Drop in a photo or try the sample, then confirm a dish and choose a nutrition reference. The journal lets you view a date and edit portions. The 108-dish option uses the local expanded checkpoint when available.
 
-Run the browser route tests from the same environment. They use a temporary journal and a stand-in for the model.
+After a scan, open **Explain prediction**. Pick any of the three suggestions to compare its Grad-CAM overlay with the exact image crop MobileNetV2 saw. Changing this menu only changes the explanation. Select a dish from the prediction buttons to log it.
+
+Grad-CAM averages the gradients of a dish's raw score across each final feature map. It combines the maps with those weights and keeps positive contributions. Warmer areas show stronger support within that image. Each map scales independently, so color intensity cannot compare confidence between dishes. The original grid is only 7 × 7, too coarse to outline ingredients or measure portions.
+
+Run the web and Grad-CAM tests from the same environment. They use a temporary journal and small test inputs.
 
 ```powershell
-& ./.venv/pytorch/Scripts/python.exe -m unittest -v test_tracker_web test_recognition_benchmark
+& ./.venv/pytorch/Scripts/python.exe -m unittest -v test_tracker_web test_recognition_benchmark test_grad_cam
 ```
 
 ### Terminal demo

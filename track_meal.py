@@ -11,7 +11,7 @@ import sqlite3
 from recognition_data import ROOT, prediction_choices, read_labels
 
 
-def suggest_dishes(photo, model_dir):
+def suggest_dishes(photo, model_dir, explain=False):
     import torch
     from train_pytorch import MODEL_FILE, WEIGHTS, load_checkpoint, phone_probabilities
 
@@ -21,6 +21,12 @@ def suggest_dishes(photo, model_dir):
         raise ValueError("The saved model has no dish labels.")
 
     model = load_checkpoint(model_dir / MODEL_FILE, len(labels))
+    if explain:
+        from grad_cam import explain_photo
+        from train_pytorch import phone_tensor
+
+        transform = WEIGHTS.transforms()
+        return explain_photo(model, labels, phone_tensor(transform, photo), transform)
     scores = phone_probabilities(model, WEIGHTS.transforms(), photo)
     return prediction_choices(labels, scores, limit=3)
 
